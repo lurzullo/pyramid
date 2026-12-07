@@ -1,0 +1,31 @@
+# Pyramide – 3 mini-jeux
+
+Appli mobile installable (PWA) : fonctionne hors ligne, plein écran, s'ajoute à l'écran d'accueil.
+
+## Essayer tout de suite
+Ouvre `pyramide.html` (fichier unique) dans le navigateur de ton téléphone.
+
+## Installer comme une vraie appli
+1. Mets le contenu du dossier sur un hébergement HTTPS gratuit (Netlify Drop, GitHub Pages, Cloudflare Pages).
+2. Ouvre l'adresse sur le téléphone :
+   - **Android (Chrome)** : menu ⋮ → « Installer l'application ».
+   - **iPhone (Safari)** : Partager → « Sur l'écran d'accueil ».
+
+## Publier sur le Play Store / l'App Store
+- Android : https://www.pwabuilder.com génère un paquet (.aab) à partir de l'adresse hébergée.
+- iOS : encapsule le dossier avec Capacitor (`npx cap add ios`).
+
+## Contenu
+- `index.html`, `style.css`, `app.js` : interface
+- `engine.js` : génération des niveaux et validation
+- `data.js` : thèmes de mots (mode 1) et mots à découper (mode 2) – ajoute-en pour enrichir le jeu
+- `manifest.webmanifest`, `sw.js`, `icons/` : installation et mode hors ligne
+
+## Principe
+Touche deux cases mobiles pour les échanger, puis touche le point ● entre deux cases pour valider le lien. Un lien faux compte une erreur ; le niveau est gagné quand tous les liens sont validés. Rien ne se colore tout seul.
+
+## Les modes (30 niveaux chacun, de 3 à 6 rangées)
+1. **Associations de mots** : deux mots reliés doivent partager un thème ou former une expression.
+2. **Construction de mots** : deux fragments reliés doivent former un mot complet.
+3. **Calcul** : chaque case est le résultat de l'opération (+, −, ×) sur les deux cases du dessous.
+4. **Endless** : les 3 modes s'enchaînent au hasard, sans sélection, avec une difficulté croissante. Le record est sauvegardé.

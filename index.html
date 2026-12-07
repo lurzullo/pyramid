@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Pyramide</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#15132b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pyramide">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- Accueil -->
+  <section class="screen on" id="home">
+    <div class="logo">
+      <svg viewBox="0 0 100 86" aria-hidden="true">
+        <rect x="38" y="4" width="24" height="18" rx="6" fill="#ffb938"/>
+        <rect x="24" y="26" width="24" height="18" rx="6" fill="#ff7a6b"/><rect x="52" y="26" width="24" height="18" rx="6" fill="#35d0c0"/>
+        <rect x="10" y="48" width="24" height="18" rx="6" fill="#35d0c0"/><rect x="38" y="48" width="24" height="18" rx="6" fill="#ffb938"/><rect x="66" y="48" width="24" height="18" rx="6" fill="#ff7a6b"/>
+      </svg>
+      <h1>Pyramide</h1>
+      <p>Échange les cases, relie tout, grimpe au sommet</p>
+    </div>
+    <div class="modes" id="modes"></div>
+    <div class="foot"><button class="ghost" id="btnHelp">❓ Comment jouer</button><button class="ghost" id="btnReset">↺ Effacer la progression</button></div>
+  </section>
+
+  <!-- Choix du niveau -->
+  <section class="screen" id="levels">
+    <div class="bar"><button class="back" id="lvBack" aria-label="Retour">‹</button><h2 id="lvTitle"></h2><span class="tag" id="lvTag"></span></div>
+    <p class="hintline" id="lvHint"></p>
+    <div class="levels" id="lvGrid"></div>
+  </section>
+
+  <!-- Jeu -->
+  <section class="screen" id="game">
+    <div class="bar"><button class="back" id="gBack" aria-label="Retour">‹</button><h2 id="gTitle"></h2><span class="tag" id="gPar"></span></div>
+    <p class="rule" id="gRule"></p>
+    <div class="stats"><span class="pill">Échanges <b id="gMoves">0</b></span><span class="pill">Liens <b id="gOk">0/0</b></span><span class="pill">Erreurs <b id="gErr">0</b></span></div>
+    <div id="boardWrap"><div id="board"></div></div>
+    <div class="actions">
+      <button class="act" id="bUndo">↶ Annuler</button>
+      <button class="act" id="bHint">💡 Indice <span id="hintLeft"></span></button>
+      <button class="act" id="bReset">↺ Reset</button>
+    </div>
+  </section>
+</div>
+
+<div class="sheet-bg" id="sheetWin"><div class="sheet" id="winBox"></div></div>
+<div class="sheet-bg" id="sheetHelp"><div class="sheet help" id="helpBox"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
