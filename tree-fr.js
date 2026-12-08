@@ -1,0 +1,46 @@
+/* Mode 1 (français) : « premier>seconds » = « premier second » est une expression valide */
+window.TREE_DATA = window.TREE_DATA || {};
+window.TREE_DATA.fr = `
+petit>déjeuner,pois,four,pain,ami,doigt,train,rat,bateau,coin,nom,monde,chat,bonheur
+grand>public,magasin,chef,prix,écran,froid,format,angle,large,ouvert,monde,mal,air
+bon>sens,marché,appétit,voyage,courage,vivant,goût,point,plan,vin,ton,temps,coup,cœur,sang
+mauvais>temps,goût,sort,joueur,genre,œil,plan,coup,sang,pas,mot,perdant
+premier>ministre,secours,jour,plan,étage,rôle,prix,amour,degré,né,mai,cri
+dernier>cri,mot,étage,souffle,jour,rang,né,round
+carte>postale,bleue,grise,blanche,vitale,routière,mère,mémoire,maîtresse,mentale
+mère>patrie,porteuse,poule,célibataire,nourricière,supérieure
+poule>mouillée,pondeuse,naine,faisane
+pain>complet,perdu,grillé,rassis,frais,blanc,noir,sec,rond,doré
+chaud>lapin,froid,bouillant,devant,chocolat
+chocolat>noir,blanc,chaud,liégeois,fondant,glacé,amer,suisse
+noir>ébène,jais,charbon,désir,corbeau
+blanc>cassé,neige,seing,nacré,laiteux,pur,cerise
+café>crème,noir,glacé,filtre,liégeois,serré,gourmand,viennois,turc,allongé,frappé
+crème>brûlée,glacée,fraîche,anglaise,solaire,pâtissière,caramel,fouettée
+feu>rouge,vert,orange,follet,arrière,fatal,croisé,sacré,nourri,éteint,ouvert,grégeois,doux,vif
+rouge>brique,sang,cerise,vif,pompier,bordeaux,sombre,orangé,carmin
+vert>pomme,olive,bouteille,tendre,fluo,amande,émeraude,kaki,anglais,sapin
+sang>froid,chaud,bleu,neuf,royal,impur,noble,pur
+froid>glacial,canin,polaire,sibérien,intense,vif,sec,humide
+chaise>longue,haute,roulante,électrique,pliante,musicale,percée,basse
+table>basse,ronde,rase,haute,tournante,carrée,pliante,gigogne,roulante,ovale
+longue>vue,durée,distance,haleine,portée,attente,journée
+haute>mer,couture,voltige,fidélité,tension,saison,société,école,montagne
+basse>saison,cour,fréquence,pression,mer,tension,altitude,ville
+mer>calme,agitée,houleuse,morte,rouge,noire,étale
+morte>saison,eau,lettre
+saison>sèche,estivale,hivernale,creuse,touristique,théâtrale,morte
+main>courante,levée,droite,gauche,forte,morte,verte,propre,tendue,basse
+classe>moyenne,affaires,ouvrière,verte,politique,sociale,préparatoire,dirigeante
+moyenne>section,âge,surface,montagne,distance,gamme,entreprise,tension
+âge>mûr,tendre,moyen,adulte,ingrat,bête,critique,scolaire
+tension>artérielle,nerveuse,sociale,électrique
+école>primaire,maternelle,publique,privée,normale,militaire,buissonnière
+temps>libre,partiel,plein,mort,réel,passé,fort,froid,chaud,perdu
+jour>férié,ouvrable,fixe,nouveau,chômé,blanc,même,saint
+nuit>blanche,noire,tombée,polaire,étoilée,profonde,claire
+blanche>neige,nuit,page,colombe
+page>blanche,web,jaune,facebook,perso
+mot>clé,juste,doux,croisé,passe,dièse,magique
+clé>anglaise,plate,usb,maîtresse,dynamométrique
+`;

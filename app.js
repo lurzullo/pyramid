@@ -3,19 +3,20 @@
   const E = window.PYRAMIDE, M = E.MODES, $ = s => document.querySelector(s);
   const MODE_INFO = {
     1: { name: 'Associations de mots', short: 'Mots', color: '#ff7a6b', icon: 'Aa',
-      desc: 'Deux mots reliés doivent former une association ou une expression.' },
+      desc: 'Chaque mot forme une expression avec les deux mots placés sous lui.' },
     2: { name: 'Construction de mots', short: 'Fragments', color: '#ffb938', icon: '+',
       desc: 'Deux fragments reliés doivent former un mot complet.' },
     3: { name: 'Calcul mathématique', short: 'Calcul', color: '#35d0c0', icon: '∑',
       desc: 'Chaque case est le résultat de l\'opération sur les deux cases du dessous.' },
     4: { name: 'Endless', short: 'Endless', color: '#a78bfa', icon: '∞',
-      desc: 'Les 3 modes s\'enchaînent sans fin, de plus en plus difficiles.' }
+      desc: 'Les 3 modes s\'enchaînent sans fin. Une série s\'arrête quand tu épuises tes essais.' }
   };
   const KEY = 'pyramide.v1';
-  const fresh = () => ({ stars: { 1: {}, 2: {}, 3: {} }, seenHelp: false, endlessBest: 0 });
+  const fresh = () => ({ stars: { 1: {}, 2: {}, 3: {} }, seenHelp: false, endlessBest: 0, lang: 'fr' });
   let save = load();
   let cur = null;   // partie en cours
   let run = null;   // série Endless en cours
+  E.setLang(save.lang);
 
   function load() {
     try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || '{}')); }
@@ -25,10 +26,11 @@
   const starsOf = (m, l) => (save.stars[m] && save.stars[m][l]) || 0;
   const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
   const accent = m => document.documentElement.style.setProperty('--accent', MODE_INFO[m].color);
+  const plural = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
 
   // ---------- navigation ----------
   function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); }
-  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.k); toast.k = setTimeout(() => t.classList.remove('on'), 1900); }
+  function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.k); toast.k = setTimeout(() => t.classList.remove('on'), 2000); }
   function goHome() { renderHome(); show('home'); }
 
   // ---------- accueil ----------
@@ -40,6 +42,7 @@
     return b;
   }
   function renderHome() {
+    $('#btnLang').textContent = '🌐 Mots : ' + save.lang.toUpperCase();
     const box = $('#modes'); box.innerHTML = '';
     box.appendChild(modeButton(4, `<strong>${save.endlessBest}</strong><br>record`, startEndless));
     [1, 2, 3].forEach(m => {
@@ -69,30 +72,34 @@
   // ---------- lancement d'une partie ----------
   function rule(p) {
     const tail = ' 📌 = case fixe.';
-    if (p.mode === M.WORDS) return 'Échange les mots pour que chaque paire reliée s\'associe (thème ou expression), puis touche chaque ● pour valider le lien.' + tail;
-    if (p.mode === M.FRAG) return 'Échange les fragments pour que chaque paire reliée forme un vrai mot (dans un sens ou dans l\'autre), puis touche chaque ● pour valider.' + tail;
+    if (p.mode === M.WORDS) {
+      const ex = p.lang === 'en' ? 'at last, at risk' : 'petit pain, petit four';
+      return `Chaque mot forme une expression avec chacun des 2 mots sous lui, lue de haut en bas (${ex}). Les ● sont de simples repères.` + tail;
+    }
+    if (p.mode === M.FRAG) return 'Deux fragments reliés doivent former un vrai mot (dans un sens ou dans l\'autre). Les ● sont de simples repères.' + tail;
     const only = p.ops.every(o => o === '+');
-    return (only ? 'Chaque case est la somme des deux cases du dessous.' : 'Chaque rangée suit l\'opérateur indiqué à gauche (− = écart positif).') + ' Touche chaque = pour valider un calcul.' + tail;
+    return (only ? 'Chaque case est la somme des deux cases du dessous.' : 'Chaque rangée suit l\'opérateur indiqué à gauche (− = écart positif).') + ' Les = sont de simples repères.' + tail;
   }
 
-  function begin(m, p, meta) {
+  function begin(m, p, meta, quiet) {
     accent(m);
-    const T = E.topo(p.rows);
-    cur = Object.assign({ mode: m, p, vals: p.start.slice(), sel: -1, moves: 0, errors: 0, hints: 3, hintsUsed: 0, hist: [], done: false,
-      linked: T.edges.map(() => false) }, meta);
+    const T = E.topoOf(p);
+    cur = Object.assign({ mode: m, p, vals: p.start.slice(), sel: -1, moves: 0, tries: p.tries, hints: 3, hintsUsed: 0, hist: [], done: false,
+      marks: T.edges.map(() => false) }, meta);
     $('#gTitle').textContent = cur.endless ? '∞ ' + cur.step + ' · ' + MODE_INFO[m].short : MODE_INFO[m].short + ' · Niveau ' + cur.level;
     $('#gPar').textContent = '';
     $('#gRule').textContent = rule(p);
     buildBoard();
     show('game');
     requestAnimationFrame(() => { layout(); refresh(); });
-    if (cur.endless) toast(MODE_INFO[m].name);
+    if (cur.endless && !quiet) toast(MODE_INFO[m].name);
   }
   function startLevel(m, l) {
     const p = E.makePuzzle(m, l);
     if (!p) { toast('Impossible de générer ce niveau'); return; }
     begin(m, p, { level: l });
   }
+  const metaOf = () => cur.endless ? { endless: true, step: cur.step } : { level: cur.level };
 
   // ---------- Endless ----------
   const pickMode = prev => { const o = [1, 2, 3].filter(x => x !== prev); return o[Math.floor(Math.random() * o.length)]; };
@@ -116,14 +123,13 @@
   }
 
   function buildBoard() {
-    const p = cur.p, T = E.topo(p.rows), b = $('#board');
+    const p = cur.p, T = E.topoOf(p), b = $('#board');
     b.innerHTML = '';
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     b.appendChild(svg);
     cur.lines = T.edges.map(() => { const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line'); svg.appendChild(ln); return ln; });
     cur.opBadges = [];
     if (cur.mode === M.MATH) p.ops.forEach(o => { const d = document.createElement('div'); d.className = 'opb'; d.textContent = o; b.appendChild(d); cur.opBadges.push(d); });
-    // un jeton par valeur : il se déplace d'une case à l'autre
     cur.tokens = cur.vals.map((v, i) => {
       const d = document.createElement('button');
       d.className = 'cell' + (p.movable[i] ? '' : ' fixed');
@@ -134,14 +140,14 @@
       return d;
     });
     cur.slotOf = cur.tokens.map((_, i) => i);
-    // points de validation : un par lien (mots / fragments) ou un par calcul (mode 3)
+    // repères ● : un par lien (mots / fragments) ou un par calcul (mode 3)
     cur.handles = [];
     if (cur.mode === M.MATH) T.triples.forEach((t, k) => cur.handles.push({ edges: [2 * k, 2 * k + 1], a: t.p, b: null }));
     else T.edges.forEach((e, k) => cur.handles.push({ edges: [k], a: e[0], b: e[1] }));
     cur.handles.forEach(h => {
       const el = document.createElement('button');
-      el.className = 'lk'; el.setAttribute('aria-label', 'Valider le lien'); el.innerHTML = '<i></i>';
-      el.onclick = () => tapLink(h);
+      el.className = 'lk'; el.setAttribute('aria-label', 'Repère'); el.innerHTML = '<i></i>';
+      el.onclick = () => tapMark(h);
       b.appendChild(el); h.el = el;
     });
   }
@@ -151,64 +157,84 @@
     if (!cur || !cur.p) return;
     const n = cur.p.rows, wrap = $('#boardWrap');
     if (!wrap.clientWidth || !wrap.clientHeight) return;
+    const T = E.topoOf(cur.p), tree = !!T.tree;
     const availW = Math.min(wrap.clientWidth, 540), availH = wrap.clientHeight;
-    const left = cur.mode === M.MATH ? 26 : 0, gapX = 8, gapY = n >= 6 ? 22 : 26;
-    let cw = Math.floor((availW - left - 4) / n) - gapX + gapX / n;
-    cw = Math.max(40, Math.min(cw, 92));
-    let ch = Math.max(40, Math.min(Math.round(cw * 0.78), 60));
-    const maxH = (availH - 6 - (n - 1) * gapY) / n;
-    if (maxH < ch) ch = Math.max(34, Math.floor(maxH));
-    const stepX = cw + gapX, stepY = ch + gapY;
-    const W = left + n * stepX - gapX, H = (n - 1) * stepY + ch;
+    let cw, ch, gapY, stepX, W, H, pos, wOf, left = 0;
+    if (tree) {
+      const gapX = 5; gapY = n >= 4 ? 26 : 30;
+      W = availW;
+      wOf = s => Math.min(104, Math.floor(W / (1 << T.cells[s].r)) - gapX);
+      ch = Math.max(34, Math.min(56, Math.floor((availH - 6 - (n - 1) * gapY) / n)));
+      const stepY = ch + gapY; H = (n - 1) * stepY + ch;
+      pos = i => { const c = T.cells[i], w = wOf(i); return { x: W / (1 << c.r) * (c.c + 0.5) - w / 2, y: c.r * stepY }; };
+      geo = { ch, stepY };
+    } else {
+      left = cur.mode === M.MATH ? 26 : 0; const gapX = 8; gapY = n >= 6 ? 22 : 26;
+      cw = Math.floor((availW - left - 4) / n) - gapX + gapX / n;
+      cw = Math.max(40, Math.min(cw, 92));
+      ch = Math.max(40, Math.min(Math.round(cw * 0.78), 60));
+      const maxH = (availH - 6 - (n - 1) * gapY) / n;
+      if (maxH < ch) ch = Math.max(34, Math.floor(maxH));
+      stepX = cw + gapX; const stepY = ch + gapY;
+      W = left + n * stepX - gapX; H = (n - 1) * stepY + ch;
+      wOf = () => cw;
+      pos = i => { const c = T.cells[i]; return { x: left + (W - left) / 2 + (c.c - c.r / 2) * stepX - cw / 2, y: c.r * stepY }; };
+      geo = { ch, stepY };
+    }
     const b = $('#board'); b.style.width = W + 'px'; b.style.height = H + 'px';
     const svg = b.querySelector('svg'); svg.setAttribute('width', W); svg.setAttribute('height', H);
-    geo = { cw, ch, stepX, stepY, left, W, H };
-    const T = E.topo(n);
-    const pos = i => { const c = T.cells[i]; return { x: left + (W - left) / 2 + (c.c - c.r / 2) * stepX - cw / 2, y: c.r * stepY }; };
-    geo.pos = pos;
-    cur.tokens.forEach((t, k) => {
-      const p = pos(cur.slotOf[k]);
-      t.style.width = cw + 'px'; t.style.height = ch + 'px';
-      t.style.transform = `translate(${p.x}px,${p.y}px)`;
-      const len = t.textContent.length;
-      let fs = Math.max(10.5, Math.min(cur.mode === M.MATH ? 24 : 19, (cw - 8) / (Math.max(len, 3) * 0.62)));
-      t.style.fontSize = fs + 'px';
-      while (fs > 8 && t.scrollWidth > t.clientWidth) { fs -= 0.5; t.style.fontSize = fs + 'px'; }
-    });
+    Object.assign(geo, { pos, wOf });
+    cur.tokens.forEach((_, k) => placeToken(k));
     T.edges.forEach((e, k) => {
       const a = pos(e[0]), c = pos(e[1]), ln = cur.lines[k];
-      ln.setAttribute('x1', a.x + cw / 2); ln.setAttribute('y1', a.y + ch / 2);
-      ln.setAttribute('x2', c.x + cw / 2); ln.setAttribute('y2', c.y + ch / 2);
+      ln.setAttribute('x1', a.x + wOf(e[0]) / 2); ln.setAttribute('y1', a.y + ch / 2);
+      ln.setAttribute('x2', c.x + wOf(e[1]) / 2); ln.setAttribute('y2', c.y + ch / 2);
     });
     cur.handles.forEach(h => {
-      const A = pos(h.a), ax = A.x + cw / 2;
-      const x = h.b == null ? ax : (ax + pos(h.b).x + cw / 2) / 2, y = A.y + ch + gapY / 2;
-      const w = h.b == null ? 34 : Math.min(34, stepX / 2 - 2);
+      const A = pos(h.a), ax = A.x + wOf(h.a) / 2, y = A.y + ch + gapY / 2;
+      let x = ax, w = 34;
+      if (h.b != null) {
+        const cx = pos(h.b).x + wOf(h.b) / 2; x = (ax + cx) / 2;
+        w = tree ? Math.max(18, Math.min(34, Math.abs(cx - ax) - 1)) : Math.min(34, stepX / 2 - 2);
+      }
       h.el.style.width = w + 'px'; h.el.style.height = gapY + 'px';
       h.el.style.transform = `translate(${x - w / 2}px,${y - gapY / 2}px)`;
     });
-    cur.opBadges.forEach((d, r) => { d.style.transform = `translate(0px,${r * stepY + ch / 2 - 11}px)`; });
+    cur.opBadges.forEach((d, r) => { d.style.transform = `translate(0px,${r * geo.stepY + ch / 2 - 11}px)`; });
   }
   window.addEventListener('resize', layout);
 
+  function placeToken(k) {
+    const t = cur.tokens[k], s = cur.slotOf[k], p = geo.pos(s), w = geo.wOf(s);
+    t.style.width = w + 'px'; t.style.height = geo.ch + 'px';
+    t.style.transform = `translate(${p.x}px,${p.y}px)`;
+    t.dataset.slot = s;
+    const len = t.textContent.length;
+    let fs = Math.max(9, Math.min(cur.mode === M.MATH ? 24 : 19, (w - 8) / (Math.max(len, 3) * 0.62)));
+    t.style.fontSize = fs + 'px';
+    while (fs > 8 && t.scrollWidth > t.clientWidth) { fs -= 0.5; t.style.fontSize = fs + 'px'; }
+  }
+
   const tokenAt = slot => cur.slotOf.indexOf(slot);
-  const handleOn = h => h.edges.every(k => cur.linked[k]);
+  const markedH = h => h.edges.every(k => cur.marks[k]);
 
   function refresh() {
-    cur.lines.forEach((ln, k) => ln.classList.toggle('good', cur.linked[k]));
+    cur.lines.forEach((ln, k) => ln.classList.toggle('mark', cur.marks[k]));
     let n = 0;
     cur.handles.forEach(h => {
-      const on = handleOn(h); if (on) n++;
+      const on = markedH(h); if (on) n++;
       h.el.classList.toggle('on', on);
-      h.el.firstChild.textContent = on ? '✓' : (cur.mode === M.MATH ? '=' : '');
+      h.el.firstChild.textContent = cur.mode === M.MATH ? '=' : '';
     });
     cur.tokens.forEach((t, k) => t.classList.toggle('sel', cur.slotOf[k] === cur.sel));
     $('#gOk').textContent = n + '/' + cur.handles.length;
     $('#gMoves').textContent = cur.moves;
-    $('#gErr').textContent = cur.errors;
+    $('#gTries').textContent = cur.tries + '/' + cur.p.tries;
+    $('#gTries').parentNode.classList.toggle('low', cur.tries === 1 && !cur.done);
     $('#hintLeft').textContent = '(' + cur.hints + ')';
     $('#bHint').disabled = cur.hints <= 0 || cur.done;
     $('#bUndo').disabled = !cur.hist.length || cur.done;
+    $('#bConfirm').disabled = cur.done;
   }
 
   // ---------- actions ----------
@@ -226,28 +252,30 @@
     [cur.vals[a], cur.vals[b]] = [cur.vals[b], cur.vals[a]];
     if (count) { cur.hist.push([a, b]); cur.moves++; }
     cur.sel = -1;
-    // déplacer une case annule les liens validés qui la touchent
-    const T = E.topo(cur.p.rows);
-    [a, b].forEach(s => T.incident[s].forEach(k => { cur.linked[k] = false; if (cur.mode === M.MATH) cur.linked[k ^ 1] = false; }));
-    [ta, tb].forEach(k => { const pp = geo.pos(cur.slotOf[k]); cur.tokens[k].style.transform = `translate(${pp.x}px,${pp.y}px)`; cur.tokens[k].dataset.slot = cur.slotOf[k]; });
+    placeToken(ta); placeToken(tb);
     buzz(12);
     refresh();
   }
 
-  function tapLink(h) {
-    if (cur.done || handleOn(h)) return;
-    const res = E.check(cur.p, cur.vals);
-    if (h.edges.every(k => res.edgeOk[k])) {
-      h.edges.forEach(k => cur.linked[k] = true);
-      buzz(15);
-    } else {
-      cur.errors++;
-      h.el.classList.remove('bad'); void h.el.offsetWidth; h.el.classList.add('bad');
-      setTimeout(() => h.el.classList.remove('bad'), 450);
-      buzz([25, 40, 25]);
-    }
+  // les ● ne vérifient rien : ils servent seulement de repère visuel
+  function tapMark(h) {
+    if (cur.done) return;
+    const v = !markedH(h);
+    h.edges.forEach(k => cur.marks[k] = v);
+    buzz(8);
     refresh();
-    if (cur.linked.every(Boolean)) win();
+  }
+
+  function confirmGrid() {
+    if (cur.done) return;
+    cur.sel = -1;
+    if (E.check(cur.p, cur.vals).solved) { win(); return; }
+    cur.tries--;
+    buzz([30, 40, 30]);
+    const b = $('#board'); b.classList.remove('wrong'); void b.offsetWidth; b.classList.add('wrong');
+    refresh();
+    if (cur.tries <= 0) fail();
+    else toast('Pas encore ! Il te reste ' + plural(cur.tries, 'essai'));
   }
 
   function undo() {
@@ -258,67 +286,100 @@
   function hint() {
     if (cur.hints <= 0 || cur.done) return;
     const h = E.hint(cur.p, cur.vals);
-    if (!h) { toast('Rien à échanger : valide les liens !'); return; }
+    if (!h) { toast('Plus rien à échanger : confirme ta grille !'); return; }
     cur.hints--; cur.hintsUsed++;
     h.forEach(s => { const t = cur.tokens[tokenAt(s)]; t.classList.remove('hint'); void t.offsetWidth; t.classList.add('hint'); });
     const game = cur;
     setTimeout(() => { if (cur === game && !game.done) { game.hist.push([h[0], h[1]]); game.moves++; doSwap(h[0], h[1], false); } }, 700);
     refresh();
   }
-  function resetLevel() {
-    if (!cur || !cur.p) return;
-    begin(cur.mode, cur.p, cur.endless ? { endless: true, step: cur.step } : { level: cur.level });
+  // « Reset » remet la grille de départ mais garde les essais et les indices déjà utilisés
+  function resetBoard() {
+    if (!cur || !cur.p || cur.done) return;
+    const keep = { tries: cur.tries, hints: cur.hints, hintsUsed: cur.hintsUsed };
+    begin(cur.mode, cur.p, metaOf(), true);
+    Object.assign(cur, keep); refresh();
   }
+  const replay = () => begin(cur.mode, cur.p, metaOf());
 
-  // ---------- victoire ----------
+  // ---------- fin de partie ----------
+  function stars() {
+    const wrong = cur.p.tries - cur.tries;
+    return 3 - Math.min(2, wrong + (cur.hintsUsed > 0 ? 1 : 0));
+  }
+  function closeSheet() { $('#sheetWin').classList.remove('on'); }
+
   function win() {
-    cur.done = true;
-    const p = cur.p, game = cur;
-    const pen = Math.max(0, cur.moves - p.par) + cur.errors;
-    let s = pen <= 3 ? 3 : pen <= 8 ? 2 : 1;
-    if (cur.hintsUsed > 0) s = Math.min(s, 2);
+    cur.done = true; refresh();
+    const p = cur.p, game = cur, s = stars(), wrong = p.tries - cur.tries;
     if (cur.endless) { if (cur.step > save.endlessBest) { save.endlessBest = cur.step; persist(); } }
     else if (s > starsOf(cur.mode, cur.level)) { save.stars[cur.mode][cur.level] = s; persist(); }
     const links = E.describe(p, cur.vals).map(x => `<li>${x}</li>`).join('');
-    const detail = `${cur.moves} échange${cur.moves > 1 ? 's' : ''} · ${cur.errors} erreur${cur.errors > 1 ? 's' : ''}${cur.hintsUsed ? ' · ' + cur.hintsUsed + ' indice' + (cur.hintsUsed > 1 ? 's' : '') : ''}`;
+    const detail = `${plural(cur.moves, 'échange')} · ${wrong ? plural(wrong, 'essai') + ' raté' + (wrong > 1 ? 's' : '') : 'du premier coup'}${cur.hintsUsed ? ' · ' + plural(cur.hintsUsed, 'indice') : ''}`;
     const title = cur.endless ? `Niveau ${cur.step} réussi !` : ['', 'Bien joué !', 'Très bien !', 'Parfait !'][s];
     const sub = cur.endless ? `${detail}<br>Prochain : ${MODE_INFO[run.next].name} · record ${save.endlessBest}` : detail;
-    let buttons;
-    if (cur.endless) buttons = '<button class="big alt" id="wMenu">Accueil</button><button class="big" id="wNext">Suivant ›</button>';
-    else buttons = '<button class="big alt" id="wMenu">Niveaux</button><button class="big alt" id="wRetry">Rejouer</button>' + (cur.level < E.LEVELS ? '<button class="big" id="wNext">Suivant ›</button>' : '');
+    const buttons = cur.endless
+      ? '<button class="big alt" id="wMenu">Accueil</button><button class="big" id="wNext">Suivant ›</button>'
+      : '<button class="big alt" id="wMenu">Niveaux</button><button class="big alt" id="wRetry">Rejouer</button>' + (cur.level < E.LEVELS ? '<button class="big" id="wNext">Suivant ›</button>' : '');
     setTimeout(() => {
       if (cur !== game) return;
       $('#winBox').innerHTML = `<h3>${title}</h3>
         <div class="stars">${[1, 2, 3].map(i => `<i class="${i <= s ? 'on' : ''}">★</i>`).join('')}</div>
-        <p class="sub">${sub}</p>
-        <ul class="links">${links}</ul>
-        <div class="row">${buttons}</div>`;
-      const close = () => $('#sheetWin').classList.remove('on');
+        <p class="sub">${sub}</p><ul class="links">${links}</ul><div class="row">${buttons}</div>`;
       $('#sheetWin').classList.add('on');
-      $('#wMenu').onclick = () => { close(); if (game.endless) goHome(); else openLevels(game.mode); };
-      if ($('#wRetry')) $('#wRetry').onclick = () => { close(); resetLevel(); };
+      $('#wMenu').onclick = () => { closeSheet(); if (game.endless) goHome(); else openLevels(game.mode); };
+      if ($('#wRetry')) $('#wRetry').onclick = () => { closeSheet(); replay(); };
       if ($('#wNext')) $('#wNext').onclick = () => {
-        close();
+        closeSheet();
         if (game.endless) { run.step++; playEndless(); } else startLevel(game.mode, game.level + 1);
       };
       buzz([30, 40, 60]);
     }, 650);
   }
 
+  // plus d'essais : la solution s'affiche sur la grille, puis une fenêtre la résume
+  function fail() {
+    cur.done = true; cur.sel = -1; refresh();
+    const game = cur, sol = cur.p.solution, vals = cur.vals.slice(), steps = [];
+    for (let a = 0; a < vals.length; a++) {
+      if (vals[a] === sol[a]) continue;
+      let b = -1;
+      for (let j = a + 1; j < vals.length; j++) if (vals[j] === sol[a] && vals[j] !== sol[j]) { b = j; break; }
+      if (b < 0) continue;
+      [vals[a], vals[b]] = [vals[b], vals[a]]; steps.push([a, b]);
+    }
+    toast('Plus d\'essais : voici la solution');
+    steps.forEach(([a, b], k) => setTimeout(() => { if (cur === game) doSwap(a, b, false); }, 900 + k * 450));
+    setTimeout(() => { if (cur === game) showFail(game); }, 900 + steps.length * 450 + 1300);
+  }
+  function showFail(game) {
+    const links = E.describe(game.p, game.vals).map(x => `<li class="fail">${x}</li>`).join('');
+    const done = game.endless ? game.step - 1 : 0;
+    const title = game.endless ? 'Fin de série' : 'Raté…';
+    const sub = game.endless ? `${plural(done, 'niveau')} réussi${done > 1 ? 's' : ''} · record ${save.endlessBest}` : 'Voici la solution. Retente ta chance !';
+    const buttons = game.endless
+      ? '<button class="big alt" id="wMenu">Accueil</button><button class="big" id="wRetry">Nouvelle série</button>'
+      : '<button class="big alt" id="wMenu">Niveaux</button><button class="big" id="wRetry">Réessayer</button>';
+    $('#winBox').innerHTML = `<h3 class="bad">${title}</h3><p class="sub">${sub}</p><ul class="links">${links}</ul><div class="row">${buttons}</div>`;
+    $('#sheetWin').classList.add('on');
+    $('#wMenu').onclick = () => { closeSheet(); if (game.endless) goHome(); else openLevels(game.mode); };
+    $('#wRetry').onclick = () => { closeSheet(); if (game.endless) startEndless(); else replay(); };
+  }
+
   // ---------- aide ----------
   function openHelp() {
     $('#helpBox').innerHTML = `<h3>Comment jouer</h3>
-      <p class="sub">Chaque niveau est une pyramide dont certaines cases sont mélangées.<br>1. Touche deux cases mobiles pour les échanger (les cases 📌 sont fixes).<br>2. Quand une paire te semble juste, touche le point ● entre les deux cases pour valider le lien.<br>Un lien faux = une erreur. Le niveau est gagné quand tous les liens sont validés.</p>
+      <p class="sub">Chaque niveau est une pyramide dont certaines cases sont mélangées.<br>1. Touche deux cases mobiles pour les échanger (les cases 📌 sont fixes).<br>2. Les points ● entre les cases sont de simples repères : touche-les pour marquer un lien dont tu es sûr, ils ne vérifient rien.<br>3. Quand ta grille te semble juste, appuie sur <b>Confirmer</b>.<br>Tu as un nombre limité d'essais : s'ils sont épuisés, la solution s'affiche.</p>
       <h4 style="color:#ff7a6b">Aa · Associations de mots</h4>
-      <p>Deux mots reliés doivent aller ensemble (même univers ou expression) : <span class="ex">plage – sable</span><span class="ex">feu – rouge</span></p>
+      <p>Un arbre d'expressions : chaque mot forme une expression avec chacun des deux mots placés sous lui, lue de haut en bas. Ex. <span class="ex">at → last → minute → detail</span> (at last, last minute, minute detail). Le bouton « Mots » de l'accueil change la langue (FR / EN).</p>
       <h4 style="color:#ffb938">+ · Construction de mots</h4>
       <p>Deux fragments reliés doivent former un mot complet : <span class="ex">DÉ + POSER</span><span class="ex">CON + TENIR</span></p>
       <h4 style="color:#35d0c0">∑ · Calcul mathématique</h4>
-      <p>Chaque case vaut l'opération indiquée appliquée aux deux cases du dessous : <span class="ex">3 + 4 = 7</span>. Touche le = sous la case pour valider le calcul.</p>
+      <p>Chaque case vaut l'opération indiquée appliquée aux deux cases du dessous : <span class="ex">3 + 4 = 7</span></p>
       <h4 style="color:#a78bfa">∞ · Endless</h4>
-      <p>Les 3 modes s'enchaînent automatiquement, un niveau après l'autre, avec une difficulté qui monte. Ton record est sauvegardé.</p>
+      <p>Les 3 modes s'enchaînent, de plus en plus difficiles. La série s'arrête quand tu épuises tes essais sur un niveau. Ton record est sauvegardé.</p>
       <h4>Étoiles</h4>
-      <p>Moins d'échanges superflus et d'erreurs = plus d'étoiles (💡 limite à 2★).</p>
+      <p>3★ si tu réussis du premier coup sans indice. Chaque essai raté ou l'usage d'un indice coûte une étoile.</p>
       <div class="row"><button class="big" id="hClose" style="--accent:#ffb938">C'est parti</button></div>`;
     $('#sheetHelp').classList.add('on');
     $('#hClose').onclick = () => { $('#sheetHelp').classList.remove('on'); save.seenHelp = true; persist(); };
@@ -326,10 +387,11 @@
 
   // ---------- événements ----------
   $('#btnHelp').onclick = openHelp;
-  $('#btnReset').onclick = () => { if (confirm('Effacer toute la progression ?')) { save = fresh(); save.seenHelp = true; persist(); renderHome(); } };
+  $('#btnLang').onclick = () => { save.lang = save.lang === 'fr' ? 'en' : 'fr'; E.setLang(save.lang); persist(); renderHome(); toast(save.lang === 'fr' ? 'Mots en français' : 'Words in English'); };
+  $('#btnReset').onclick = () => { if (confirm('Effacer toute la progression ?')) { const l = save.lang; save = fresh(); save.lang = l; save.seenHelp = true; persist(); renderHome(); } };
   $('#lvBack').onclick = goHome;
   $('#gBack').onclick = () => { if (cur && cur.endless) goHome(); else openLevels(cur.mode); };
-  $('#bUndo').onclick = undo; $('#bHint').onclick = hint; $('#bReset').onclick = resetLevel;
+  $('#bUndo').onclick = undo; $('#bHint').onclick = hint; $('#bReset').onclick = resetBoard; $('#bConfirm').onclick = confirmGrid;
   $('#sheetHelp').addEventListener('click', e => { if (e.target.id === 'sheetHelp') { $('#sheetHelp').classList.remove('on'); save.seenHelp = true; persist(); } });
 
   renderHome();

@@ -18,14 +18,17 @@ Ouvre `pyramide.html` (fichier unique) dans le navigateur de ton téléphone.
 ## Contenu
 - `index.html`, `style.css`, `app.js` : interface
 - `engine.js` : génération des niveaux et validation
-- `data.js` : thèmes de mots (mode 1) et mots à découper (mode 2) – ajoute-en pour enrichir le jeu
+- `tree-fr.js`, `tree-en.js` : expressions du mode 1 ; `data.js` : mots à découper (mode 2)
 - `manifest.webmanifest`, `sw.js`, `icons/` : installation et mode hors ligne
 
 ## Principe
-Touche deux cases mobiles pour les échanger, puis touche le point ● entre deux cases pour valider le lien. Un lien faux compte une erreur ; le niveau est gagné quand tous les liens sont validés. Rien ne se colore tout seul.
+Touche deux cases mobiles pour les échanger. Les points ● entre les cases sont de simples repères visuels (ils ne vérifient rien). Quand ta grille te semble juste, appuie sur **Confirmer**. Le nombre d'essais est limité (3 à 6 selon la taille) : une fois épuisés, la solution s'affiche.
 
-## Les modes (30 niveaux chacun, de 3 à 6 rangées)
-1. **Associations de mots** : deux mots reliés doivent partager un thème ou former une expression.
+## Les modes (30 niveaux chacun)
+1. **Associations de mots** : un arbre d'expressions. Chaque mot forme une expression avec chacun des deux mots placés sous lui, lue de haut en bas (ex. at → last → minute → detail). Bouton « Mots : FR / EN » sur l'accueil pour choisir la langue.
 2. **Construction de mots** : deux fragments reliés doivent former un mot complet.
 3. **Calcul** : chaque case est le résultat de l'opération (+, −, ×) sur les deux cases du dessous.
-4. **Endless** : les 3 modes s'enchaînent au hasard, sans sélection, avec une difficulté croissante. Le record est sauvegardé.
+4. **Endless** : les 3 modes s'enchaînent au hasard avec une difficulté croissante. La série s'arrête quand tu épuises tes essais ; le record est sauvegardé.
+
+## Ajouter des expressions
+`tree-fr.js` et `tree-en.js` : une ligne par mot, `premier>second1,second2,...` signifie que « premier second1 » est une expression valide.

@@ -29,7 +29,7 @@
       <p>Échange les cases, relie tout, grimpe au sommet</p>
     </div>
     <div class="modes" id="modes"></div>
-    <div class="foot"><button class="ghost" id="btnHelp">❓ Comment jouer</button><button class="ghost" id="btnReset">↺ Effacer la progression</button></div>
+    <div class="foot"><button class="ghost" id="btnLang">🌐 Mots : FR</button><button class="ghost" id="btnHelp">❓ Comment jouer</button><button class="ghost" id="btnReset">↺ Effacer la progression</button></div>
   </section>
 
   <!-- Choix du niveau -->
@@ -43,13 +43,14 @@
   <section class="screen" id="game">
     <div class="bar"><button class="back" id="gBack" aria-label="Retour">‹</button><h2 id="gTitle"></h2><span class="tag" id="gPar"></span></div>
     <p class="rule" id="gRule"></p>
-    <div class="stats"><span class="pill">Échanges <b id="gMoves">0</b></span><span class="pill">Liens <b id="gOk">0/0</b></span><span class="pill">Erreurs <b id="gErr">0</b></span></div>
+    <div class="stats"><span class="pill">Échanges <b id="gMoves">0</b></span><span class="pill">Liens <b id="gOk">0/0</b></span><span class="pill">Essais <b id="gTries">0</b></span></div>
     <div id="boardWrap"><div id="board"></div></div>
     <div class="actions">
       <button class="act" id="bUndo">↶ Annuler</button>
       <button class="act" id="bHint">💡 Indice <span id="hintLeft"></span></button>
       <button class="act" id="bReset">↺ Reset</button>
     </div>
+    <button class="confirm" id="bConfirm">✔ Confirmer</button>
   </section>
 </div>
 
@@ -58,6 +59,8 @@
 <div class="toast" id="toast"></div>
 
 <script src="data.js"></script>
+<script src="tree-en.js"></script>
+<script src="tree-fr.js"></script>
 <script src="engine.js"></script>
 <script src="app.js"></script>
 </body>

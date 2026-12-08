@@ -1,8 +1,10 @@
-/* Moteur : topologie de la pyramide, génération et validation des 3 modes */
+/* Moteur : topologies (pyramide / arbre), génération et validation des 3 modes */
 (function (root) {
   const D = root.PYRAMIDE_DATA || require('./data.js');
   const MODES = { WORDS: 1, FRAG: 2, MATH: 3 };
   const LEVELS = 30;
+  let LANG = 'fr';
+  function setLang(l) { LANG = l === 'en' ? 'en' : 'fr'; }
 
   // ---------- utilitaires ----------
   function mulberry32(a) {
@@ -22,9 +24,9 @@
   }
   const idx = (r, c) => r * (r + 1) / 2 + c;
 
-  // ---------- topologie ----------
+  // ---------- topologies ----------
   const topoCache = {};
-  function topo(n) {
+  function topo(n) { // pyramide : chaque case touche les deux cases du dessous (modes 2 et 3)
     if (topoCache[n]) return topoCache[n];
     const cells = [], edges = [], triples = [];
     for (let r = 0; r < n; r++) for (let c = 0; c <= r; c++) cells.push({ r, c, i: idx(r, c) });
@@ -37,34 +39,56 @@
     edges.forEach((e, k) => { incident[e[0]].push(k); incident[e[1]].push(k); });
     return (topoCache[n] = { n, cells, edges, triples, incident, total: cells.length });
   }
+  function treeTopo(n) { // arbre binaire : chaque case a deux enfants distincts (mode 1)
+    const key = 't' + n;
+    if (topoCache[key]) return topoCache[key];
+    const total = (1 << n) - 1, cells = [], edges = [];
+    for (let i = 0; i < total; i++) { const r = 31 - Math.clz32(i + 1); cells.push({ r, c: i - ((1 << r) - 1), i }); }
+    for (let i = 0; i < (1 << (n - 1)) - 1; i++) edges.push([i, 2 * i + 1], [i, 2 * i + 2]);
+    const incident = cells.map(() => []);
+    edges.forEach((e, k) => { incident[e[0]].push(k); incident[e[1]].push(k); });
+    return (topoCache[key] = { n, cells, edges, triples: [], incident, total, tree: true });
+  }
+  const topoOf = p => p.mode === MODES.WORDS ? treeTopo(p.rows) : topo(p.rows);
 
   // ---------- graphes ----------
+  const treeCache = {};
+  function getTree(lang) { // succ : mot -> ensemble des mots qui peuvent le suivre
+    if (treeCache[lang]) return treeCache[lang];
+    const succ = new Map();
+    String((root.TREE_DATA && root.TREE_DATA[lang]) || '').split('\n').forEach(line => {
+      line = line.trim(); if (!line) return;
+      const [a, list] = line.split('>');
+      if (a.length > 8) return;
+      const s = succ.get(a) || new Set();
+      list.split(',').forEach(w => { w = w.trim(); if (w && w.length <= 8 && w !== a) s.add(w); });
+      if (s.size) succ.set(a, s);
+    });
+    // canRoot[k] : mots capables de racine d'un arbre à k rangées (en ignorant l'unicité)
+    const canRoot = [null, null];
+    for (let k = 2; k <= 4; k++) {
+      const set = new Set();
+      succ.forEach((s, w) => {
+        let n = 0;
+        s.forEach(x => { if (k === 2 || canRoot[k - 1].has(x)) n++; });
+        if (n >= 2) set.add(w);
+      });
+      canRoot[k] = set;
+    }
+    return (treeCache[lang] = { succ, canRoot, nodes: [...succ.keys()] });
+  }
+
+  let fragGraph = null;
   function addLink(adj, a, b, label) {
     if (a === b) return;
     if (!adj.has(a)) adj.set(a, new Map());
     if (!adj.has(b)) adj.set(b, new Map());
     if (!adj.get(a).has(b)) { adj.get(a).set(b, label); adj.get(b).set(a, label); }
   }
-  let wordGraph = null, fragGraph = null;
-  function getWordGraph() {
-    if (wordGraph) return wordGraph;
-    const adj = new Map();
-    D.THEMES.forEach(line => {
-      const [name, list] = line.split('|');
-      const ws = list.split(',');
-      for (let i = 0; i < ws.length; i++) for (let j = i + 1; j < ws.length; j++) addLink(adj, ws[i], ws[j], name);
-    });
-    D.PAIRS.forEach(line => {
-      const [h, list] = line.split(':');
-      list.split(',').forEach(w => addLink(adj, h, w, 'Expression'));
-    });
-    return (wordGraph = { adj, nodes: [...adj.keys()] });
-  }
   function getFragGraph() {
     if (fragGraph) return fragGraph;
     const adj = new Map();
     const words = [...new Set(D.WORDS.split(/\s+/).filter(Boolean))];
-    // un fragment trop générique (2 lettres présentes partout) rend le jeu trivial : on les garde mais on les compte
     words.forEach(w => {
       for (let k = 2; k <= w.length - 2; k++) {
         const a = w.slice(0, k), b = w.slice(k);
@@ -75,8 +99,29 @@
     return (fragGraph = { adj, nodes: [...adj.keys()] });
   }
 
-  // ---------- recherche d'une pyramide valide (mode 1 & 2) ----------
-  function solveGrid(n, g, rnd, budget) {
+  // ---------- recherche d'une grille valide ----------
+  function solveTree(n, g, rnd, budget) {
+    const T = treeTopo(n), vals = new Array(T.total), used = new Set();
+    let steps = 0;
+    function cands(i) {
+      const k = n - T.cells[i].r;
+      const list = i === 0 ? g.nodes : [...g.succ.get(vals[(i - 1) >> 1]) || []];
+      return list.filter(x => !used.has(x) && (k <= 1 || g.canRoot[k].has(x)));
+    }
+    function dfs(i) {
+      if (i === T.total) return true;
+      if (++steps > budget) return false;
+      for (const x of shuffle(cands(i), rnd)) {
+        vals[i] = x; used.add(x);
+        if (dfs(i + 1)) return true;
+        used.delete(x);
+        if (steps > budget) return false;
+      }
+      return false;
+    }
+    return dfs(0) ? vals : null;
+  }
+  function solveGrid(n, g, rnd, budget) { // pyramide à fragments
     const T = topo(n), vals = new Array(T.total), used = new Set();
     let steps = 0;
     function cands(i) {
@@ -92,8 +137,7 @@
     function dfs(i) {
       if (i === T.total) return true;
       if (++steps > budget) return false;
-      const list = shuffle(cands(i).slice(), rnd);
-      for (const x of list) {
+      for (const x of shuffle(cands(i).slice(), rnd)) {
         vals[i] = x; used.add(x);
         if (dfs(i + 1)) return true;
         used.delete(x);
@@ -105,23 +149,16 @@
   }
 
   // ---------- mode 3 ----------
-  const OPS = {
-    '+': (a, b) => a + b,
-    '−': (a, b) => Math.abs(a - b),
-    '×': (a, b) => a * b
-  };
-  function mathConfig(level, n) {
-    let pool, lo, hi;
-    if (level <= 8) { pool = ['+']; lo = 1; hi = 9; }
-    else if (level <= 16) { pool = ['+', '−']; lo = 1; hi = 12; }
-    else { pool = ['+', '−', '×']; lo = 1; hi = 6; }
-    return { pool, lo, hi };
+  const OPS = { '+': (a, b) => a + b, '−': (a, b) => Math.abs(a - b), '×': (a, b) => a * b };
+  function mathConfig(level) {
+    if (level <= 8) return { pool: ['+'], lo: 1, hi: 9 };
+    if (level <= 16) return { pool: ['+', '−'], lo: 1, hi: 12 };
+    return { pool: ['+', '−', '×'], lo: 1, hi: 6 };
   }
   function genMath(n, level, rnd) {
-    const T = topo(n), cfg = mathConfig(level, n);
+    const T = topo(n), cfg = mathConfig(level);
     for (let t = 0; t < 300; t++) {
-      const ops = [];
-      let mult = 0;
+      const ops = []; let mult = 0;
       for (let r = 0; r < n - 1; r++) {
         let o = cfg.pool[Math.floor(rnd() * cfg.pool.length)];
         if (o === '×') { if (mult >= 1) o = '+'; else mult++; }
@@ -136,7 +173,7 @@
         vals[idx(r, c)] = v;
       }
       if (!ok) continue;
-      if (new Set(vals).size < Math.ceil(T.total * 0.6)) continue; // assez de valeurs différentes
+      if (new Set(vals).size < Math.ceil(T.total * 0.6)) continue;
       return { vals, ops };
     }
     return null;
@@ -144,52 +181,49 @@
 
   // ---------- validation ----------
   function check(puzzle, vals) {
-    const T = topo(puzzle.rows);
+    const T = topoOf(puzzle);
     const edgeOk = new Array(T.edges.length).fill(false);
     if (puzzle.mode === MODES.MATH) {
       T.triples.forEach((t, k) => {
         const ok = OPS[puzzle.ops[t.row]](vals[t.l], vals[t.r]) === vals[t.p];
         edgeOk[2 * k] = ok; edgeOk[2 * k + 1] = ok;
       });
+    } else if (puzzle.mode === MODES.WORDS) {
+      const g = getTree(puzzle.lang);
+      T.edges.forEach((e, k) => { const s = g.succ.get(vals[e[0]]); edgeOk[k] = !!(s && s.has(vals[e[1]])); });
     } else {
-      const adj = puzzle.mode === MODES.WORDS ? getWordGraph().adj : getFragGraph().adj;
+      const adj = getFragGraph().adj;
       T.edges.forEach((e, k) => { const m = adj.get(vals[e[0]]); edgeOk[k] = !!(m && m.has(vals[e[1]])); });
     }
     const cellOk = T.cells.map(c => T.incident[c.i].every(k => edgeOk[k]));
     return { edgeOk, cellOk, solved: edgeOk.every(Boolean) };
   }
   function describe(puzzle, vals) {
-    const T = topo(puzzle.rows), out = [];
-    if (puzzle.mode === MODES.MATH) {
-      T.triples.forEach(t => out.push(vals[t.l] + ' ' + puzzle.ops[t.row] + ' ' + vals[t.r] + ' = ' + vals[t.p]));
-    } else {
-      const adj = puzzle.mode === MODES.WORDS ? getWordGraph().adj : getFragGraph().adj;
-      T.edges.forEach(e => {
-        const lab = adj.get(vals[e[0]]).get(vals[e[1]]);
-        out.push(puzzle.mode === MODES.WORDS ? vals[e[0]] + ' ↔ ' + vals[e[1]] + '  ·  ' + lab : lab);
-      });
-    }
+    const T = topoOf(puzzle), out = [];
+    if (puzzle.mode === MODES.MATH) T.triples.forEach(t => out.push(vals[t.l] + ' ' + puzzle.ops[t.row] + ' ' + vals[t.r] + ' = ' + vals[t.p]));
+    else if (puzzle.mode === MODES.WORDS) T.edges.forEach(e => out.push(vals[e[0]] + ' ' + vals[e[1]]));
+    else { const adj = getFragGraph().adj; T.edges.forEach(e => out.push(adj.get(vals[e[0]]).get(vals[e[1]]))); }
     return out;
   }
 
   // ---------- niveaux ----------
   function levelRows(mode, level) {
+    if (mode === MODES.WORDS) return level <= 10 ? 3 : 4;
     let rows = level <= 5 ? 3 : level <= 14 ? 4 : level <= 24 ? 5 : 6;
-    if (mode === MODES.WORDS) rows = Math.min(rows, 5);
     if (mode === MODES.FRAG) rows = Math.min(rows, root.__MAXROWS_FRAG || 5);
     return rows;
   }
+  const triesFor = puzzle => puzzle.rows; // essais max avant l'affichage de la solution
+
   function invalidRatio(puzzle, sol, rnd) {
     let sum = 0;
     for (let k = 0; k < 8; k++) {
-      const v = shuffle(sol.slice(), rnd);
-      const ch = check(puzzle, v);
+      const ch = check(puzzle, shuffle(sol.slice(), rnd));
       sum += ch.edgeOk.filter(x => !x).length / ch.edgeOk.length;
     }
     return sum / 8;
   }
-  function minSwaps(start, sol, movable) {
-    // nombre minimal d'échanges pour passer de start à sol (valeurs uniques ou appariement glouton)
+  function minSwaps(start, sol) {
     const pos = new Map();
     sol.forEach((v, i) => { if (!pos.has(v)) pos.set(v, []); pos.get(v).push(i); });
     const target = new Array(start.length).fill(-1), taken = new Set();
@@ -210,28 +244,28 @@
     return swaps;
   }
 
-  function makePuzzle(mode, level, seed) {
-    const rnd = mulberry32(mode * 100003 + level * 7919 + 12345 + (seed || 0) * 104729);
-    const rows = levelRows(mode, level);
-    const T = topo(rows);
+  function build(mode, level, seed, rows) {
+    const rnd = mulberry32(mode * 100003 + level * 7919 + 12345 + (seed || 0) * 104729 + rows * 17 + (mode === MODES.WORDS && LANG === 'en' ? 555 : 0));
+    const T = mode === MODES.WORDS ? treeTopo(rows) : topo(rows);
     const frac = 0.42 + 0.4 * (level / LEVELS);
     const m = Math.min(T.total, Math.max(3, Math.round(T.total * frac)));
-    for (let attempt = 0; attempt < 400; attempt++) {
+    for (let attempt = 0; attempt < 250; attempt++) {
       let sol, ops = null;
       if (mode === MODES.MATH) {
         const g = genMath(rows, level, rnd); if (!g) continue;
         sol = g.vals; ops = g.ops;
+      } else if (mode === MODES.WORDS) {
+        sol = solveTree(rows, getTree(LANG), rnd, 3000);
       } else {
-        sol = solveGrid(rows, mode === MODES.WORDS ? getWordGraph() : getFragGraph(), rnd, 4000);
-        if (!sol) continue;
+        sol = solveGrid(rows, getFragGraph(), rnd, 4000);
       }
-      const puzzle = { mode, level, rows, total: T.total, solution: sol, ops };
+      if (!sol) continue;
+      const puzzle = { mode, level, rows, total: T.total, solution: sol, ops, lang: LANG };
       if (mode !== MODES.MATH && invalidRatio(puzzle, sol, rnd) < 0.45) continue;
-      // cases mobiles et mélange
       const order = shuffle([...Array(T.total).keys()], rnd);
       const movable = new Array(T.total).fill(false);
-      order.slice(0, m).forEach(i => movable[i] = true);
       const mi = order.slice(0, m);
+      mi.forEach(i => movable[i] = true);
       let start = null;
       for (let t = 0; t < 60; t++) {
         const vals = shuffle(mi.map(i => sol[i]), rnd);
@@ -242,28 +276,30 @@
       }
       if (!start) continue;
       puzzle.start = start; puzzle.movable = movable;
-      puzzle.par = Math.max(1, minSwaps(start, sol, movable));
+      puzzle.par = Math.max(1, minSwaps(start, sol));
+      puzzle.tries = triesFor(puzzle);
       return puzzle;
     }
     return null;
   }
+  function makePuzzle(mode, level, seed) {
+    const first = levelRows(mode, level), list = [first];
+    if (mode === MODES.WORDS) for (let r = first - 1; r >= 3; r--) list.push(r); // repli si la langue ne permet pas
+    for (const rows of list) { const p = build(mode, level, seed, rows); if (p) return p; }
+    return null;
+  }
 
   function hint(puzzle, cur) {
-    // renvoie [i, j] : un échange qui rapproche de la solution de départ
     const sol = puzzle.solution;
     for (let i = 0; i < cur.length; i++) {
       if (!puzzle.movable[i] || cur[i] === sol[i]) continue;
-      for (let j = 0; j < cur.length; j++) {
-        if (j !== i && puzzle.movable[j] && cur[j] === sol[i] && cur[j] !== sol[j]) return [i, j];
-      }
-      for (let j = 0; j < cur.length; j++) {
-        if (j !== i && puzzle.movable[j] && cur[j] === sol[i]) return [i, j];
-      }
+      for (let j = 0; j < cur.length; j++) if (j !== i && puzzle.movable[j] && cur[j] === sol[i] && cur[j] !== sol[j]) return [i, j];
+      for (let j = 0; j < cur.length; j++) if (j !== i && puzzle.movable[j] && cur[j] === sol[i]) return [i, j];
     }
     return null;
   }
 
-  const api = { MODES, LEVELS, topo, makePuzzle, check, describe, hint, levelRows, OPS, getWordGraph, getFragGraph, mulberry32 };
+  const api = { MODES, LEVELS, topo, treeTopo, topoOf, makePuzzle, check, describe, hint, levelRows, triesFor, setLang, getLang: () => LANG, getTree, OPS };
   root.PYRAMIDE = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
