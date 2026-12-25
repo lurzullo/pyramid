@@ -32,3 +32,4 @@ Touche deux cases mobiles pour les échanger. Les points ● entre les cases son
 
 ## Ajouter des expressions
 `tree-fr.js` et `tree-en.js` : une ligne par mot, `premier>second1,second2,...` signifie que « premier second1 » est une expression valide.
+5. **Endless Calcul** (en haut de la liste des niveaux Calcul) : pyramides générées à chaque fois, jamais deux fois la même (l'historique est sauvegardé) et jamais l'un des 30 niveaux normaux. La difficulté continue de monter au-delà du niveau 30. Record séparé.

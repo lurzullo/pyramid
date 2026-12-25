@@ -12,11 +12,20 @@
       desc: 'Les 3 modes s\'enchaînent sans fin. Une série s\'arrête quand tu épuises tes essais.' }
   };
   const KEY = 'pyramide.v1';
-  const fresh = () => ({ stars: { 1: {}, 2: {}, 3: {} }, seenHelp: false, endlessBest: 0, lang: 'fr' });
+  const fresh = () => ({ stars: { 1: {}, 2: {}, 3: {} }, seenHelp: false, endlessBest: 0, endlessMath: 0, seen: [], lang: 'fr' });
   let save = load();
   let cur = null;   // partie en cours
   let run = null;   // série Endless en cours
   E.setLang(save.lang);
+  // historique des niveaux Endless déjà proposés (empreintes), conservé d'une session à l'autre
+  const seen = new Set(save.seen);
+  function hash(str) { // cyrb53
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < str.length; i++) { const ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
 
   function load() {
     try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || '{}')); }
@@ -44,7 +53,7 @@
   function renderHome() {
     $('#btnLang').textContent = '🌐 Mots : ' + save.lang.toUpperCase();
     const box = $('#modes'); box.innerHTML = '';
-    box.appendChild(modeButton(4, `<strong>${save.endlessBest}</strong><br>record`, startEndless));
+    box.appendChild(modeButton(4, `<strong>${save.endlessBest}</strong><br>record`, () => startEndless()));
     [1, 2, 3].forEach(m => {
       const done = Object.keys(save.stars[m]).filter(l => save.stars[m][l] > 0).length;
       const tot = Object.values(save.stars[m]).reduce((a, b) => a + b, 0);
@@ -57,6 +66,14 @@
     $('#lvTitle').textContent = MODE_INFO[m].name;
     $('#lvTag').textContent = '';
     $('#lvHint').textContent = 'Termine un niveau pour débloquer le suivant';
+    const ex = $('#lvExtra'); ex.innerHTML = '';
+    if (m === M.MATH) {
+      const b = document.createElement('button');
+      b.className = 'mode'; b.style.setProperty('--mc', MODE_INFO[3].color);
+      b.innerHTML = `<span class="ico">∞</span><span><b>Endless Calcul</b><small>Des pyramides toujours nouvelles : jamais deux fois la même, jamais l'un des 30 niveaux.</small></span><span class="prog"><strong>${save.endlessMath}</strong><br>record</span>`;
+      b.onclick = () => startEndless(M.MATH);
+      ex.appendChild(b);
+    }
     const g = $('#lvGrid'); g.innerHTML = '';
     for (let l = 1; l <= E.LEVELS; l++) {
       const s = starsOf(m, l), unlocked = l === 1 || starsOf(m, l - 1) > 0 || s > 0;
@@ -92,29 +109,47 @@
     buildBoard();
     show('game');
     requestAnimationFrame(() => { layout(); refresh(); });
-    if (cur.endless && !quiet) toast(MODE_INFO[m].name);
+    if (cur.endless && !cur.only && !quiet) toast(MODE_INFO[m].name);
   }
   function startLevel(m, l) {
     const p = E.makePuzzle(m, l);
     if (!p) { toast('Impossible de générer ce niveau'); return; }
     begin(m, p, { level: l });
   }
-  const metaOf = () => cur.endless ? { endless: true, step: cur.step } : { level: cur.level };
+  const metaOf = () => cur.endless ? { endless: true, step: cur.step, only: cur.only } : { level: cur.level };
 
   // ---------- Endless ----------
   const pickMode = prev => { const o = [1, 2, 3].filter(x => x !== prev); return o[Math.floor(Math.random() * o.length)]; };
-  const difficulty = k => Math.min(E.LEVELS, 1 + Math.floor((k - 1) * 1.4));
+  // Calcul seul : la difficulté continue de monter au-delà du niveau 30
+  const maxDiff = () => run && run.only === M.MATH ? 45 : E.LEVELS;
+  const difficulty = k => Math.min(maxDiff(), 1 + Math.floor((k - 1) * 1.4));
+  // Un niveau Endless n'est jamais un des 30 niveaux normaux ni un niveau déjà proposé.
+  // Si l'espace des petites grilles est épuisé, on passe à la difficulté supérieure.
   function genEndless(m, k) {
-    for (let t = 0; t < 6; t++) { const p = E.makePuzzle(m, difficulty(k), 1 + Math.floor(Math.random() * 1e9)); if (p) return p; }
-    return E.makePuzzle(m, difficulty(k));
+    const normal = E.normalSigs(m);
+    for (let d = difficulty(k); d <= maxDiff(); d++) {
+      for (let t = 0; t < 80; t++) {
+        const p = E.makePuzzle(m, d, 1 + Math.floor(Math.random() * 1e9));
+        if (!p) continue;
+        const sig = E.signature(p), h = hash(sig);
+        if (normal.has(sig) || seen.has(h)) continue;
+        seen.add(h); save.seen.push(h);
+        if (save.seen.length > 20000) seen.delete(save.seen.shift());
+        persist();
+        return p;
+      }
+    }
+    return null;
   }
-  function startEndless() { run = { step: 1, next: pickMode(0) }; playEndless(); }
+  function startEndless(only) { run = { step: 1, only: only || 0, next: only || pickMode(0) }; playEndless(); }
   function playEndless() {
-    const m = run.next, p = genEndless(m, run.step);
-    if (!p) { toast('Impossible de générer le niveau'); goHome(); return; }
-    run.next = pickMode(m);
-    begin(m, p, { endless: true, step: run.step });
+    const m = run.only || run.next, p = genEndless(m, run.step);
+    if (!p) { toast('Impossible de générer le niveau'); if (run.only) openLevels(run.only); else goHome(); return; }
+    run.next = run.only || pickMode(m);
+    begin(m, p, { endless: true, step: run.step, only: run.only });
   }
+  const exitTo = g => (g.endless && !g.only) ? goHome() : openLevels(g.mode);
+  const recordKey = () => run && run.only ? 'endlessMath' : 'endlessBest';
 
   // ---------- plateau ----------
   function cellText(v) {
@@ -312,14 +347,14 @@
   function win() {
     cur.done = true; refresh();
     const p = cur.p, game = cur, s = stars(), wrong = p.tries - cur.tries;
-    if (cur.endless) { if (cur.step > save.endlessBest) { save.endlessBest = cur.step; persist(); } }
+    if (cur.endless) { const rk = recordKey(); if (cur.step > save[rk]) { save[rk] = cur.step; persist(); } }
     else if (s > starsOf(cur.mode, cur.level)) { save.stars[cur.mode][cur.level] = s; persist(); }
     const links = E.describe(p, cur.vals).map(x => `<li>${x}</li>`).join('');
     const detail = `${plural(cur.moves, 'échange')} · ${wrong ? plural(wrong, 'essai') + ' raté' + (wrong > 1 ? 's' : '') : 'du premier coup'}${cur.hintsUsed ? ' · ' + plural(cur.hintsUsed, 'indice') : ''}`;
     const title = cur.endless ? `Niveau ${cur.step} réussi !` : ['', 'Bien joué !', 'Très bien !', 'Parfait !'][s];
-    const sub = cur.endless ? `${detail}<br>Prochain : ${MODE_INFO[run.next].name} · record ${save.endlessBest}` : detail;
+    const sub = cur.endless ? `${detail}<br>${cur.only ? '' : 'Prochain : ' + MODE_INFO[run.next].name + ' · '}record ${save[recordKey()]}` : detail;
     const buttons = cur.endless
-      ? '<button class="big alt" id="wMenu">Accueil</button><button class="big" id="wNext">Suivant ›</button>'
+      ? `<button class="big alt" id="wMenu">${cur.only ? 'Niveaux' : 'Accueil'}</button><button class="big" id="wNext">Suivant ›</button>`
       : '<button class="big alt" id="wMenu">Niveaux</button><button class="big alt" id="wRetry">Rejouer</button>' + (cur.level < E.LEVELS ? '<button class="big" id="wNext">Suivant ›</button>' : '');
     setTimeout(() => {
       if (cur !== game) return;
@@ -327,7 +362,7 @@
         <div class="stars">${[1, 2, 3].map(i => `<i class="${i <= s ? 'on' : ''}">★</i>`).join('')}</div>
         <p class="sub">${sub}</p><ul class="links">${links}</ul><div class="row">${buttons}</div>`;
       $('#sheetWin').classList.add('on');
-      $('#wMenu').onclick = () => { closeSheet(); if (game.endless) goHome(); else openLevels(game.mode); };
+      $('#wMenu').onclick = () => { closeSheet(); exitTo(game); };
       if ($('#wRetry')) $('#wRetry').onclick = () => { closeSheet(); replay(); };
       if ($('#wNext')) $('#wNext').onclick = () => {
         closeSheet();
@@ -356,14 +391,14 @@
     const links = E.describe(game.p, game.vals).map(x => `<li class="fail">${x}</li>`).join('');
     const done = game.endless ? game.step - 1 : 0;
     const title = game.endless ? 'Fin de série' : 'Raté…';
-    const sub = game.endless ? `${plural(done, 'niveau')} réussi${done > 1 ? 's' : ''} · record ${save.endlessBest}` : 'Voici la solution. Retente ta chance !';
+    const sub = game.endless ? `${plural(done, 'niveau')} réussi${done > 1 ? 's' : ''} · record ${save[recordKey()]}` : 'Voici la solution. Retente ta chance !';
     const buttons = game.endless
-      ? '<button class="big alt" id="wMenu">Accueil</button><button class="big" id="wRetry">Nouvelle série</button>'
+      ? `<button class="big alt" id="wMenu">${game.only ? 'Niveaux' : 'Accueil'}</button><button class="big" id="wRetry">Nouvelle série</button>`
       : '<button class="big alt" id="wMenu">Niveaux</button><button class="big" id="wRetry">Réessayer</button>';
     $('#winBox').innerHTML = `<h3 class="bad">${title}</h3><p class="sub">${sub}</p><ul class="links">${links}</ul><div class="row">${buttons}</div>`;
     $('#sheetWin').classList.add('on');
-    $('#wMenu').onclick = () => { closeSheet(); if (game.endless) goHome(); else openLevels(game.mode); };
-    $('#wRetry').onclick = () => { closeSheet(); if (game.endless) startEndless(); else replay(); };
+    $('#wMenu').onclick = () => { closeSheet(); exitTo(game); };
+    $('#wRetry').onclick = () => { closeSheet(); if (game.endless) startEndless(game.only); else replay(); };
   }
 
   // ---------- aide ----------
@@ -377,7 +412,7 @@
       <h4 style="color:#35d0c0">∑ · Calcul mathématique</h4>
       <p>Chaque case vaut l'opération indiquée appliquée aux deux cases du dessous : <span class="ex">3 + 4 = 7</span></p>
       <h4 style="color:#a78bfa">∞ · Endless</h4>
-      <p>Les 3 modes s'enchaînent, de plus en plus difficiles. La série s'arrête quand tu épuises tes essais sur un niveau. Ton record est sauvegardé.</p>
+      <p>Les 3 modes s'enchaînent, de plus en plus difficiles. La série s'arrête quand tu épuises tes essais sur un niveau. Ton record est sauvegardé. Dans Calcul, un Endless dédié (en haut de la liste des niveaux) ne propose jamais deux fois la même pyramide, ni l'un des 30 niveaux, et la difficulté continue de monter.</p>
       <h4>Étoiles</h4>
       <p>3★ si tu réussis du premier coup sans indice. Chaque essai raté ou l'usage d'un indice coûte une étoile.</p>
       <div class="row"><button class="big" id="hClose" style="--accent:#ffb938">C'est parti</button></div>`;
@@ -388,9 +423,9 @@
   // ---------- événements ----------
   $('#btnHelp').onclick = openHelp;
   $('#btnLang').onclick = () => { save.lang = save.lang === 'fr' ? 'en' : 'fr'; E.setLang(save.lang); persist(); renderHome(); toast(save.lang === 'fr' ? 'Mots en français' : 'Words in English'); };
-  $('#btnReset').onclick = () => { if (confirm('Effacer toute la progression ?')) { const l = save.lang; save = fresh(); save.lang = l; save.seenHelp = true; persist(); renderHome(); } };
+  $('#btnReset').onclick = () => { if (confirm('Effacer toute la progression ?')) { const l = save.lang; save = fresh(); seen.clear(); save.lang = l; save.seenHelp = true; persist(); renderHome(); } };
   $('#lvBack').onclick = goHome;
-  $('#gBack').onclick = () => { if (cur && cur.endless) goHome(); else openLevels(cur.mode); };
+  $('#gBack').onclick = () => exitTo(cur);
   $('#bUndo').onclick = undo; $('#bHint').onclick = hint; $('#bReset').onclick = resetBoard; $('#bConfirm').onclick = confirmGrid;
   $('#sheetHelp').addEventListener('click', e => { if (e.target.id === 'sheetHelp') { $('#sheetHelp').classList.remove('on'); save.seenHelp = true; persist(); } });
 

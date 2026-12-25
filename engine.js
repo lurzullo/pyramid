@@ -153,7 +153,8 @@
   function mathConfig(level) {
     if (level <= 8) return { pool: ['+'], lo: 1, hi: 9 };
     if (level <= 16) return { pool: ['+', '−'], lo: 1, hi: 12 };
-    return { pool: ['+', '−', '×'], lo: 1, hi: 6 };
+    if (level <= 30) return { pool: ['+', '−', '×'], lo: 1, hi: 6 };
+    return { pool: ['+', '−', '×'], lo: 1, hi: Math.min(20, level - 24) }; // Endless Calcul : au-delà du niveau 30
   }
   function genMath(n, level, rnd) {
     const T = topo(n), cfg = mathConfig(level);
@@ -247,7 +248,7 @@
   function build(mode, level, seed, rows) {
     const rnd = mulberry32(mode * 100003 + level * 7919 + 12345 + (seed || 0) * 104729 + rows * 17 + (mode === MODES.WORDS && LANG === 'en' ? 555 : 0));
     const T = mode === MODES.WORDS ? treeTopo(rows) : topo(rows);
-    const frac = 0.42 + 0.4 * (level / LEVELS);
+    const frac = 0.42 + 0.4 * Math.min(1, level / LEVELS);
     const m = Math.min(T.total, Math.max(3, Math.round(T.total * frac)));
     for (let attempt = 0; attempt < 250; attempt++) {
       let sol, ops = null;
@@ -299,7 +300,20 @@
     return null;
   }
 
-  const api = { MODES, LEVELS, topo, treeTopo, topoOf, makePuzzle, check, describe, hint, levelRows, triesFor, setLang, getLang: () => LANG, getTree, OPS };
+  // identité d'un niveau = sa pyramide solution (valeurs + opérateurs) : le mélange ne compte pas
+  function signature(p) { return p.mode + (p.mode === MODES.WORDS ? p.lang : '') + '|' + (p.ops ? p.ops.join('') : '') + '|' + p.solution.join(','); }
+  const normalCache = {};
+  function normalSigs(mode) { // signatures des 30 niveaux normaux d'un mode
+    const key = mode + (mode === MODES.WORDS ? LANG : '');
+    if (!normalCache[key]) {
+      const s = new Set();
+      for (let l = 1; l <= LEVELS; l++) { const p = makePuzzle(mode, l); if (p) s.add(signature(p)); }
+      normalCache[key] = s;
+    }
+    return normalCache[key];
+  }
+
+  const api = { signature, normalSigs, MODES, LEVELS, topo, treeTopo, topoOf, makePuzzle, check, describe, hint, levelRows, triesFor, setLang, getLang: () => LANG, getTree, OPS };
   root.PYRAMIDE = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
