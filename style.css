@@ -138,3 +138,4 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #board.wrong{animation:boardshake .35s}
 @keyframes boardshake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 #lvExtra{margin:10px 0 0}
+.ver{text-align:center;color:var(--mute);font-size:12px;margin:0 0 8px;opacity:.7}
