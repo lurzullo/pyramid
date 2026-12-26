@@ -1,6 +1,6 @@
 /* Service worker : réseau d'abord (toujours la dernière version en ligne), cache en secours (hors ligne). */
-const CACHE = 'pyramide-v5';
-const FILES = ['./', 'index.html', 'style.css', 'data.js', 'tree-en.js', 'tree-fr.js', 'engine.js', 'app.js', 'manifest.webmanifest',
+const CACHE = 'pyramide-v6';
+const FILES = ['./', 'index.html', 'style.css', 'data.js', 'tree-en.js', 'tree-fr.js', 'mathlevels.js', 'engine.js', 'app.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png'];
 self.addEventListener('install', e => {
   // cache:'reload' : on ignore le cache HTTP de GitHub Pages (jusqu'à 10 min) pour ne jamais stocker de vieux fichiers

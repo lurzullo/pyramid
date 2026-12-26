@@ -1,6 +1,7 @@
 /* Moteur : topologies (pyramide / arbre), génération et validation des 3 modes */
 (function (root) {
   const D = root.PYRAMIDE_DATA || require('./data.js');
+  const MX = root.PYRAMIDE_MATH || require('./mathlevels.js');
   const MODES = { WORDS: 1, FRAG: 2, MATH: 3 };
   const LEVELS = 30;
   let LANG = 'fr';
@@ -149,14 +150,15 @@
   }
 
   // ---------- mode 3 ----------
-  const OPS = { '+': (a, b) => a + b, '−': (a, b) => Math.abs(a - b), '×': (a, b) => a * b };
+  const OPS = MX.OPS;
   function mathConfig(level) {
     if (level <= 8) return { pool: ['+'], lo: 1, hi: 9 };
     if (level <= 16) return { pool: ['+', '−'], lo: 1, hi: 12 };
     if (level <= 30) return { pool: ['+', '−', '×'], lo: 1, hi: 6 };
-    return { pool: ['+', '−', '×'], lo: 1, hi: Math.min(20, level - 24) }; // Endless Calcul : au-delà du niveau 30
+    return null; // niveaux 31+ : voir mathlevels.js
   }
   function genMath(n, level, rnd) {
+    if (level > LEVELS) return MX.genAdvanced(n, level, rnd);
     const T = topo(n), cfg = mathConfig(level);
     for (let t = 0; t < 300; t++) {
       const ops = []; let mult = 0;
@@ -210,6 +212,7 @@
   // ---------- niveaux ----------
   function levelRows(mode, level) {
     if (mode === MODES.WORDS) return level <= 10 ? 3 : 4;
+    if (mode === MODES.MATH && level > LEVELS) return MX.profile(level).rows;
     let rows = level <= 5 ? 3 : level <= 14 ? 4 : level <= 24 ? 5 : 6;
     if (mode === MODES.FRAG) rows = Math.min(rows, root.__MAXROWS_FRAG || 5);
     return rows;
@@ -248,7 +251,7 @@
   function build(mode, level, seed, rows) {
     const rnd = mulberry32(mode * 100003 + level * 7919 + 12345 + (seed || 0) * 104729 + rows * 17 + (mode === MODES.WORDS && LANG === 'en' ? 555 : 0));
     const T = mode === MODES.WORDS ? treeTopo(rows) : topo(rows);
-    const frac = 0.42 + 0.4 * Math.min(1, level / LEVELS);
+    const frac = Math.min(0.95, 0.42 + 0.4 * Math.min(1, level / LEVELS) + (mode === MODES.MATH && level > LEVELS ? Math.min(0.13, (level - LEVELS) / 2000) : 0));
     const m = Math.min(T.total, Math.max(3, Math.round(T.total * frac)));
     for (let attempt = 0; attempt < 250; attempt++) {
       let sol, ops = null;
@@ -277,6 +280,7 @@
       }
       if (!start) continue;
       puzzle.start = start; puzzle.movable = movable;
+      if (mode === MODES.MATH && level > LEVELS) { const lf = MX.labelsFor(start, level, rnd); puzzle.labels = lf.labels; puzzle.legend = MX.legend(ops, lf.forms); }
       puzzle.par = Math.max(1, minSwaps(start, sol));
       puzzle.tries = triesFor(puzzle);
       return puzzle;
@@ -313,7 +317,7 @@
     return normalCache[key];
   }
 
-  const api = { signature, normalSigs, MODES, LEVELS, topo, treeTopo, topoOf, makePuzzle, check, describe, hint, levelRows, triesFor, setLang, getLang: () => LANG, getTree, OPS };
+  const api = { signature, normalSigs, MODES, LEVELS, MATH_LEVELS: MX.MATH_LEVELS, topo, treeTopo, topoOf, makePuzzle, check, describe, hint, levelRows, triesFor, setLang, getLang: () => LANG, getTree, OPS };
   root.PYRAMIDE = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

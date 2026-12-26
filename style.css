@@ -65,7 +65,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #board line.good{stroke:var(--good);stroke-width:4}
 .cell{position:absolute;left:0;top:0;display:grid;place-items:center;text-align:center;line-height:1.05;
   background:linear-gradient(160deg,#3a3570,#2b2759);border:2px solid rgba(255,255,255,.14);border-radius:14px;
-  font-weight:800;color:var(--ink);padding:0 4px;overflow:hidden;white-space:nowrap;
+  font-weight:800;color:var(--ink);padding:0 4px;overflow:hidden;white-space:pre;
   transition:transform .32s cubic-bezier(.3,1.3,.5,1),background .25s,border-color .25s,box-shadow .25s;
   box-shadow:0 4px 0 rgba(0,0,0,.25)}
 .cell.fixed{background:linear-gradient(160deg,#25224a,#1c1a3a);border-style:dashed;color:#cfcaf5;box-shadow:none}
@@ -139,3 +139,9 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 @keyframes boardshake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 #lvExtra{margin:10px 0 0}
 .ver{text-align:center;color:var(--mute);font-size:12px;margin:0 0 8px;opacity:.7}
+
+.rule.tap{cursor:pointer;text-decoration:underline dotted}
+.pager{display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 0 0;font-weight:800;font-size:14px}
+.pager button{min-width:38px;height:36px;border-radius:12px;background:rgba(255,255,255,.1);font-weight:900;font-size:18px}
+.pager button[disabled]{opacity:.3}
+.pager span{min-width:130px;text-align:center}

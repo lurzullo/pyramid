@@ -35,6 +35,8 @@
   const starsOf = (m, l) => (save.stars[m] && save.stars[m][l]) || 0;
   const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
   const accent = m => document.documentElement.style.setProperty('--accent', MODE_INFO[m].color);
+  const levelCount = m => m === M.MATH ? E.MATH_LEVELS : E.LEVELS;
+  const PAGE = 50;
   const plural = (n, w) => n + ' ' + w + (n > 1 ? 's' : '');
 
   // ---------- navigation ----------
@@ -57,11 +59,14 @@
     [1, 2, 3].forEach(m => {
       const done = Object.keys(save.stars[m]).filter(l => save.stars[m][l] > 0).length;
       const tot = Object.values(save.stars[m]).reduce((a, b) => a + b, 0);
-      box.appendChild(modeButton(m, `<strong>${done}/${E.LEVELS}</strong><br>★ ${tot}`, () => openLevels(m)));
+      box.appendChild(modeButton(m, `<strong>${done}/${levelCount(m)}</strong><br>★ ${tot}`, () => openLevels(m)));
     });
   }
-  function openLevels(m) {
+  function openLevels(m, page) {
     cur = { mode: m };
+    const count = levelCount(m), pages = Math.ceil(count / PAGE);
+    if (page == null) { let f = 1; while (f < count && starsOf(m, f) > 0) f++; page = Math.floor((f - 1) / PAGE); }
+    page = Math.max(0, Math.min(pages - 1, page));
     accent(m);
     $('#lvTitle').textContent = MODE_INFO[m].name;
     $('#lvTag').textContent = '';
@@ -70,12 +75,19 @@
     if (m === M.MATH) {
       const b = document.createElement('button');
       b.className = 'mode'; b.style.setProperty('--mc', MODE_INFO[3].color);
-      b.innerHTML = `<span class="ico">∞</span><span><b>Endless Calcul</b><small>Des pyramides toujours nouvelles : jamais deux fois la même, jamais l'un des 30 niveaux.</small></span><span class="prog"><strong>${save.endlessMath}</strong><br>record</span>`;
+      b.innerHTML = `<span class="ico">∞</span><span><b>Endless Calcul</b><small>Des pyramides toujours nouvelles : jamais deux fois la même, jamais l'un des 30 premiers niveaux, et la difficulté monte jusqu'au niveau .</small></span><span class="prog"><strong>${save.endlessMath}</strong><br>record</span>`;
       b.onclick = () => startEndless(M.MATH);
       ex.appendChild(b);
     }
+    if (pages > 1) {
+      const bar = document.createElement('div'); bar.className = 'pager';
+      const mk = (txt, to, off) => { const x = document.createElement('button'); x.textContent = txt; x.disabled = off; x.onclick = () => openLevels(m, to); return x; };
+      const lab = document.createElement('span'); lab.textContent = 'Niveaux ' + (page * PAGE + 1) + ' – ' + Math.min(count, (page + 1) * PAGE);
+      bar.append(mk('«', 0, page === 0), mk('‹', page - 1, page === 0), lab, mk('›', page + 1, page === pages - 1), mk('»', pages - 1, page === pages - 1));
+      ex.appendChild(bar);
+    }
     const g = $('#lvGrid'); g.innerHTML = '';
-    for (let l = 1; l <= E.LEVELS; l++) {
+    for (let l = page * PAGE + 1; l <= Math.min(count, (page + 1) * PAGE); l++) {
       const s = starsOf(m, l), unlocked = l === 1 || starsOf(m, l - 1) > 0 || s > 0;
       const b = document.createElement('button');
       b.className = 'lv' + (s ? ' done' : '') + (unlocked ? '' : ' lock');
@@ -95,7 +107,8 @@
     }
     if (p.mode === M.FRAG) return 'Deux fragments reliés doivent former un vrai mot (dans un sens ou dans l\'autre). Les ● sont de simples repères.' + tail;
     const only = p.ops.every(o => o === '+');
-    return (only ? 'Chaque case est la somme des deux cases du dessous.' : 'Chaque rangée suit l\'opérateur indiqué à gauche (− = écart positif).') + ' Les = sont de simples repères.' + tail;
+    const disg = p.labels ? ' Certaines cases sont des expressions à calculer (touche ⓘ pour la légende).' : '';
+    return (only ? 'Chaque case est la somme des deux cases du dessous.' : 'Chaque rangée suit l\'opérateur indiqué à gauche.') + disg + ' Les = sont de simples repères.' + tail;
   }
 
   function begin(m, p, meta, quiet) {
@@ -106,6 +119,7 @@
     $('#gTitle').textContent = cur.endless ? '∞ ' + cur.step + ' · ' + MODE_INFO[m].short : MODE_INFO[m].short + ' · Niveau ' + cur.level;
     $('#gPar').textContent = '';
     $('#gRule').textContent = rule(p);
+    $('#gRule').classList.toggle('tap', !!p.legend);
     buildBoard();
     show('game');
     requestAnimationFrame(() => { layout(); refresh(); });
@@ -121,7 +135,7 @@
   // ---------- Endless ----------
   const pickMode = prev => { const o = [1, 2, 3].filter(x => x !== prev); return o[Math.floor(Math.random() * o.length)]; };
   // Calcul seul : la difficulté continue de monter au-delà du niveau 30
-  const maxDiff = () => run && run.only === M.MATH ? 45 : E.LEVELS;
+  const maxDiff = () => run && run.only === M.MATH ? E.MATH_LEVELS : E.LEVELS;
   const difficulty = k => Math.min(maxDiff(), 1 + Math.floor((k - 1) * 1.4));
   // Un niveau Endless n'est jamais un des 30 niveaux normaux ni un niveau déjà proposé.
   // Si l'espace des petites grilles est épuisé, on passe à la difficulté supérieure.
@@ -168,7 +182,7 @@
     cur.tokens = cur.vals.map((v, i) => {
       const d = document.createElement('button');
       d.className = 'cell' + (p.movable[i] ? '' : ' fixed');
-      d.textContent = cellText(v);
+      d.textContent = p.labels ? p.labels[i] : cellText(v);
       d.dataset.slot = i;
       d.onclick = () => tap(+d.dataset.slot);
       b.appendChild(d);
@@ -244,10 +258,10 @@
     t.style.width = w + 'px'; t.style.height = geo.ch + 'px';
     t.style.transform = `translate(${p.x}px,${p.y}px)`;
     t.dataset.slot = s;
-    const len = t.textContent.length;
-    let fs = Math.max(9, Math.min(cur.mode === M.MATH ? 24 : 19, (w - 8) / (Math.max(len, 3) * 0.62)));
+    const lines = t.textContent.split('\n'), len = Math.max(...lines.map(s => s.length));
+    let fs = Math.max(9, Math.min(cur.mode === M.MATH ? 24 : 19, (w - 8) / (Math.max(len, 3) * 0.62), (geo.ch - 6) / (lines.length * 1.1)));
     t.style.fontSize = fs + 'px';
-    while (fs > 8 && t.scrollWidth > t.clientWidth) { fs -= 0.5; t.style.fontSize = fs + 'px'; }
+    while (fs > 7 && (t.scrollWidth > t.clientWidth || t.scrollHeight > t.clientHeight)) { fs -= 0.5; t.style.fontSize = fs + 'px'; }
   }
 
   const tokenAt = slot => cur.slotOf.indexOf(slot);
@@ -355,7 +369,7 @@
     const sub = cur.endless ? `${detail}<br>${cur.only ? '' : 'Prochain : ' + MODE_INFO[run.next].name + ' · '}record ${save[recordKey()]}` : detail;
     const buttons = cur.endless
       ? `<button class="big alt" id="wMenu">${cur.only ? 'Niveaux' : 'Accueil'}</button><button class="big" id="wNext">Suivant ›</button>`
-      : '<button class="big alt" id="wMenu">Niveaux</button><button class="big alt" id="wRetry">Rejouer</button>' + (cur.level < E.LEVELS ? '<button class="big" id="wNext">Suivant ›</button>' : '');
+      : '<button class="big alt" id="wMenu">Niveaux</button><button class="big alt" id="wRetry">Rejouer</button>' + (cur.level < levelCount(cur.mode) ? '<button class="big" id="wNext">Suivant ›</button>' : '');
     setTimeout(() => {
       if (cur !== game) return;
       $('#winBox').innerHTML = `<h3>${title}</h3>
@@ -412,13 +426,24 @@
       <h4 style="color:#35d0c0">∑ · Calcul mathématique</h4>
       <p>Chaque case vaut l'opération indiquée appliquée aux deux cases du dessous : <span class="ex">3 + 4 = 7</span></p>
       <h4 style="color:#a78bfa">∞ · Endless</h4>
-      <p>Les 3 modes s'enchaînent, de plus en plus difficiles. La série s'arrête quand tu épuises tes essais sur un niveau. Ton record est sauvegardé. Dans Calcul, un Endless dédié (en haut de la liste des niveaux) ne propose jamais deux fois la même pyramide, ni l'un des 30 niveaux, et la difficulté continue de monter.</p>
+      <p>Les 3 modes s'enchaînent, de plus en plus difficiles. La série s'arrête quand tu épuises tes essais sur un niveau. Ton record est sauvegardé. Dans Calcul, un Endless dédié (en haut de la liste des niveaux) ne propose jamais deux fois la même pyramide, ni l'un des 30 premiers niveaux, et la difficulté monte jusqu'au niveau 1000.
+      </p>
+      <h4 style="color:#35d0c0">∑ · 1000 niveaux de calcul</h4>
+      <p>Du simple + jusqu'aux puissances, racines, factorielles, PGCD/PPCM, restes, logarithmes et matrices 2×2. Dès le niveau 61, certaines cases sont des expressions à calculer (ex. <span class="ex">5!</span> = 120, <span class="ex">√49</span> = 7) : touche le texte de règle pour voir la légende.</p>
       <h4>Étoiles</h4>
       <p>3★ si tu réussis du premier coup sans indice. Chaque essai raté ou l'usage d'un indice coûte une étoile.</p>
       <div class="row"><button class="big" id="hClose" style="--accent:#ffb938">C'est parti</button></div>`;
     $('#sheetHelp').classList.add('on');
     $('#hClose').onclick = () => { $('#sheetHelp').classList.remove('on'); save.seenHelp = true; persist(); };
   }
+
+  function openLegend() {
+    if (!cur || !cur.p || !cur.p.legend) return;
+    $('#helpBox').innerHTML = '<h3>Légende</h3><p class=\"sub\">' + cur.p.legend.split(' · ').join('<br>') + '</p><div class=\"row\"><button class=\"big\" id=\"hClose\" style=\"--accent:#35d0c0\">OK</button></div>';
+    $('#sheetHelp').classList.add('on');
+    $('#hClose').onclick = () => $('#sheetHelp').classList.remove('on');
+  }
+  $('#gRule').onclick = openLegend;
 
   // ---------- événements ----------
   $('#btnHelp').onclick = openHelp;
